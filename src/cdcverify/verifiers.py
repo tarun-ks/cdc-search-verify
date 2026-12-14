@@ -657,6 +657,60 @@ class Canary(threading.Thread):
         self.stop_ev.set()
 
 
+
+class AgeLagSession(BracketSession):
+    """Bracket session with a per-key age-versus-lag rule for DIVERGENT (method `bracket_agelag`).
+
+    A key whose token is stable across S1 and S2 but whose index copy mismatches is explained by pipeline lag if its last
+    source commit is younger than the lag the pipeline showed since that commit. The lag is measured end to end on dedicated
+    canary rows (Canary). If the commit is older than that lag plus `slack_s`, the change should be searchable by now, and
+    the key is reported DIVERGENT in the first round that sees it, without waiting for a second round. Keys without a
+    usable commit time fall back to the two-round rule of BracketSession (with the same canary gate). The rule rests on
+    A_canary (the canary path is not selectively faster than the key's path) and on a pipeline that applies in arrival
+    order per partition; `slack_s` covers one refresh interval plus apply jitter. VERIFIED is unaffected."""
+
+    def __init__(self, client, canary, grace_s=3.0, slack_s=2.0, index=C.INDEX):
+        super().__init__(client, grace_s=grace_s, index=index, canary=canary)
+        self.slack_s = slack_s
+        self.age_rule_flags = 0
+
+    def _commit_ages(self, ids):
+        """Seconds since the last commit that wrote each key (docs row, else tombstone), by PostgreSQL's own clock."""
+        if not ids:
+            return {}
+        c = C.pg()
+        try:
+            q = "SELECT id, EXTRACT(EPOCH FROM clock_timestamp() - pg_xact_commit_timestamp(xmin)) FROM {} WHERE id = ANY(%s)"
+            ages = {i: float(a) for i, a in c.execute(q.format("docs"), (sorted(ids),)).fetchall() if a is not None}
+            rest = sorted(set(ids) - set(ages))
+            if rest:
+                ages.update({i: float(a) for i, a in c.execute(q.format("tomb"), (rest,)).fetchall() if a is not None})
+            return ages
+        finally:
+            c.close()
+
+    def ingest(self, r):
+        super().ingest(r)
+        cand = [k for k in r.mismatch if k not in self.divergent]
+        if not cand:
+            return
+        ages = self._commit_ages(cand)
+        now = time.time()
+        for k in cand:
+            a = ages.get(k)
+            if a is None:
+                continue
+            w = now - a                                  # host-clock time of the key's last commit (duration based)
+            if r.t_pit - w <= self.slack_s:
+                continue
+            if r.t_pit - w > self.canary.max_lag(w, r.t_pit) + self.slack_s:
+                typ, tok = r.mismatch[k]
+                self.divergent[k] = {"type": typ, "token": tok, "first_seen": r.t_s1, "flagged_at": r.t_pit, "rule": "age"}
+                self.lag_blocked.discard(k)
+                self.age_rule_flags += 1
+                if k not in self._ever_flagged:
+                    self._ever_flagged.add(k); self.divergent_events.append((r.t_pit, k, typ))
+
 # ----------------------------------------------------------------------------- baselines
 def _expected_from_src(rows):
     return {i: d for i, (g, d) in rows.items() if d is not None}

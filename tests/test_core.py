@@ -217,3 +217,28 @@ def test_max_token_quiescence_would_be_unsound_but_hash_sum_is_not():
     s2 = {1: 20, 2: 50}                       # it commits between S1 and S2: key 1 now shows gen 20 < max 50
     assert max(s1.values()) == max(s2.values())                           # max-token test: "no write" -> WRONG
     assert sum(th(k, g) for k, g in s1.items()) != sum(th(k, g) for k, g in s2.items())   # hash-sum test notices
+
+
+def test_agelag_rule_flags_old_unexplained_keys_only():
+    import time as _t
+    from cdcverify import verifiers as V
+
+    class Can:
+        quiesced = False
+        def __init__(self, lag): self.lag = lag
+        def max_lag(self, t0, t1): return self.lag
+
+    def run(lag):
+        r = V.RoundResult("full"); now = _t.time()
+        r.t_s1 = r.t_pit = r.t_end = now
+        r.mismatch = {1: ("stale", (5, None)), 2: ("stale", (6, None)), 3: ("missing", (7, None))}
+        s = V.AgeLagSession(None, Can(lag), grace_s=3.0, slack_s=2.0)
+        s._commit_ages = lambda ids: {1: 10.0, 2: 1.0}      # key 3 has no usable commit time
+        s.ingest(r)
+        return s
+
+    healthy = run(0.2)
+    assert set(healthy.divergent) == {1}                      # 10 s old and the pipeline is not behind: lost
+    assert 2 in healthy.suspect and 3 in healthy.suspect      # young or unknown: stay suspect, no verdict
+    stalled = run(15.0)
+    assert not stalled.divergent                              # a 15 s lag explains a 10 s old mismatch

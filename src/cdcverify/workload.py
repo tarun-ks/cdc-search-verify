@@ -67,6 +67,8 @@ class Workload:
     def join(self, timeout=None):
         for t in self.threads:
             t.join(timeout)
+        for t in list(self.long_threads):      # long transactions run in their own threads; wait for their commit
+            t.join(timeout)
 
     def freeze(self, timeout=10.0):
         """Stop issuing new transactions and wait until every writer is idle between transactions."""

@@ -28,7 +28,7 @@ from .workload import Workload
 RAW = C.ROOT / "results" / "raw"
 
 
-BRACKETS = ("bracket", "bracket_lock", "bracket_canary", "bracket_pac", "bracket_bucket", "bracket_bucket_stored", "bracket_frontier")
+BRACKETS = ("bracket", "bracket_lock", "bracket_canary", "bracket_pac", "bracket_bucket", "bracket_bucket_stored", "bracket_frontier", "bracket_agelag")
 
 
 def pct(a, q):
@@ -181,12 +181,14 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
         method = cfg["method"]; mp = cfg.get("method_params", {})
         rounds, flagged_log = [], []        # flagged_log: (t, key, kind)
         canary = None
-        if method == "bracket_canary":
+        if method in ("bracket_canary", "bracket_agelag"):
             canary = V.Canary(client)
             res["canary_seeded"] = canary.seed()
             canary.start()
         if method == "bracket_frontier":
             session = V.FrontierSession(client, pipe, timeout=mp.get("frontier_timeout", 60.0), grace_s=mp.get("grace_s", 3.0))
+        elif method == "bracket_agelag":
+            session = V.AgeLagSession(client, canary, grace_s=mp.get("grace_s", 3.0), slack_s=mp.get("slack_s", 2.0))
         else:
             session = (V.BracketSession(client, grace_s=mp.get("grace_s", 3.0), lock_after=mp.get("lock_after"), canary=canary)
                        if method in BRACKETS else None)

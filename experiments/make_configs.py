@@ -88,6 +88,38 @@ def _stalls(S, seed):
     return [[a + ph, a + ph + S] for a in (8, 26)] if S else []
 
 
+def agelag_cfgs(seeds, stalls=(0, 6, 12, 20), n_keys=200_000, ops=1200, fam="agelag", methods=None):
+    """Age-versus-lag verifier against fixed-setting baselines. One stall of length S at 10+phase s (phase depends on the seed
+    only, so all methods are paired); verification cycles at stall-relative times. Settings are fixed across S."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    variants = methods or [("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, None), ("bracket_canary", {"grace_s": 3.0}, "g3"),
+                           ("fence", {}, None), ("tolerance", {"window_s": 2.0, "retries": 2}, "w2_r2"),
+                           ("tolerance", {"window_s": 5.0, "retries": 3}, "w5_r3"), ("tolerance", {"window_s": 10.0, "retries": 3}, "w10_r3")]
+    names = []
+    for seed in seeds:
+        ph = seed % 4
+        for S in stalls:
+            for kind in ("healthy", "faults"):
+                base = SCENARIOS["healthy_lag"] if kind == "healthy" else SCENARIOS["faults_mix"]
+                pipe = dict(base["pipeline"]); pipe["stalls"] = [[10 + ph, 10 + ph + S]] if S else []
+                if kind == "healthy":
+                    pipe.setdefault("delay_ms", [0, 60])
+                sc = f"stall{S}_{kind}"
+                t0 = 10 + ph
+                cycles = [3.0, t0 + 0.5, t0 + S / 2.0 + 1.0, t0 + S + 4.0, t0 + S + 12.0]
+                for m, mp, var in variants:
+                    cfg = {"name": f"{fam}_{sc}_{m}{('_' + var) if var else ''}_s{seed}", "family": fam, "scenario": sc,
+                           "method": m, "method_params": mp, "seed": seed, "n_keys": n_keys, "body_bytes": 1024,
+                           "duration_s": int(t0 + S + 22), "verify_period_s": 8.0, "verify_start_s": 4.0, "pipeline": pipe,
+                           "workload": {"ops_per_sec": ops}, "faults": base["faults"], "extras": base["extras"],
+                           "refresh_interval": "1s", "stall_s": S, "cycle_at_s": cycles}
+                    if var:
+                        cfg["variant"] = var
+                    (OUT / f"{cfg['name']}.json").write_text(json.dumps(cfg, indent=1))
+                    names.append(cfg["name"])
+    return names
+
+
 def regime_cfgs(seeds, n_keys=200_000, duration=44, ops=1200, fam="regime"):
     """EXTENSION (item 2): stall length S x {healthy, faults} x verifier parameterisations. Tolerance / bracket parameters
     are held FIXED across S (not tuned to the stall), so the map shows where each fixed setting stops working."""
@@ -268,6 +300,10 @@ if __name__ == "__main__":
             for r in (1, 2, 3):
                 names += make("tolsweep", 200_000, ["healthy_lag", "faults_mix"], CONFIRM_SEEDS[:2], ["tolerance"], 40, 1200,
                               mp_override={"window_s": w, "retries": r}, variant=f"w{w}_r{r}")
+    elif fam == "agelagpilot":
+        names = agelag_cfgs(PILOT_SEEDS[:1], fam="agelagpilot", methods=[("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, None)])
+    elif fam == "agelag":
+        names = agelag_cfgs([4001, 4002, 4003])
     elif fam == "regime":
         names = regime_cfgs(EXT_SEEDS)
     elif fam == "regpilot":      # development of the sweep on pilot seeds, reduced grid
