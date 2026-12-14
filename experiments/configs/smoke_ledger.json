@@ -1,0 +1,72 @@
+{
+ "name": "smoke_ledger",
+ "seed": 11,
+ "n_keys": 20000,
+ "body_bytes": 512,
+ "duration_s": 10,
+ "method": "ledger",
+ "method_params": {
+  "window_s": 1.0,
+  "retries": 2,
+  "n": 2000
+ },
+ "verify_period_s": 3.0,
+ "workload": {
+  "ops_per_sec": 400,
+  "p_hot": 0.2,
+  "hot_n": 20,
+  "p_long": 0.01,
+  "long_s": 1.0
+ },
+ "pipeline": {
+  "workers": 4,
+  "batch": 200
+ },
+ "faults": [
+  {
+   "type": "update",
+   "fault": "loss",
+   "count": 3
+  },
+  {
+   "type": "update",
+   "fault": "applyfail_ack",
+   "count": 3
+  },
+  {
+   "type": "update",
+   "fault": "mixed_bulk",
+   "count": 3
+  },
+  {
+   "type": "delete",
+   "fault": "loss",
+   "count": 3
+  },
+  {
+   "type": "flip_draft",
+   "fault": "loss",
+   "count": 3
+  },
+  {
+   "type": "flip_pub",
+   "fault": "loss",
+   "count": 3
+  },
+  {
+   "type": "insert",
+   "fault": "loss",
+   "count": 3
+  }
+ ],
+ "extras": [
+  {
+   "kind": "never_existed",
+   "count": 3
+  },
+  {
+   "kind": "draft_key",
+   "count": 3
+  }
+ ]
+}

@@ -1,0 +1,1413 @@
+{
+ "ledger_restricted|hot_key|none|UNSOUND_VERIFIED": {
+  "why": "A/B: ack != searchable; skipped 'ahead' counted as clean",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|none|FALSE_DIVERGENT": {
+  "why": "A/B: ack != searchable; skipped 'ahead' counted as clean",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "FALSE_DIVERGENT",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "PULL",
+    0
+   ],
+   [
+    "APPLY",
+    0
+   ],
+   [
+    "AUTOREFRESH",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "DIVERGENT",
+   "per_key": {
+    "0": "DIVERGENT",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|none|SKIPPED_COUNTED_AS_CLEAN": {
+  "why": "A/B: ack != searchable; skipped 'ahead' counted as clean",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "SKIPPED_COUNTED_AS_CLEAN",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "SKIPPED_PENDING",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|drop|UNSOUND_VERIFIED": {
+  "why": "C: event lost before ack is excluded from the check",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "drop",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|drop|FALSE_DIVERGENT": {
+  "why": "C: event lost before ack is excluded from the check",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "drop",
+  "tag": [
+   "FALSE_DIVERGENT",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "PULL",
+    0
+   ],
+   [
+    "APPLY",
+    0
+   ],
+   [
+    "AUTOREFRESH",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "DIVERGENT",
+   "per_key": {
+    "0": "DIVERGENT",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|drop|SKIPPED_COUNTED_AS_CLEAN": {
+  "why": "C: event lost before ack is excluded from the check",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "drop",
+  "tag": [
+   "SKIPPED_COUNTED_AS_CLEAN",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "SKIPPED_PENDING",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|drop|FALSE_CLEAN": {
+  "why": "C: event lost before ack is excluded from the check",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "drop",
+  "tag": [
+   "FALSE_CLEAN",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "F_DROP",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "SKIPPED_PENDING",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|applyfail_ack|UNSOUND_VERIFIED": {
+  "why": "failed apply recorded as success",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "applyfail_ack",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|applyfail_ack|FALSE_DIVERGENT": {
+  "why": "failed apply recorded as success",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "applyfail_ack",
+  "tag": [
+   "FALSE_DIVERGENT",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "PULL",
+    0
+   ],
+   [
+    "APPLY",
+    0
+   ],
+   [
+    "AUTOREFRESH",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "DIVERGENT",
+   "per_key": {
+    "0": "DIVERGENT",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|applyfail_ack|SKIPPED_COUNTED_AS_CLEAN": {
+  "why": "failed apply recorded as success",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "applyfail_ack",
+  "tag": [
+   "SKIPPED_COUNTED_AS_CLEAN",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "SKIPPED_PENDING",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "ledger_restricted|hot_key|applyfail_ack|FALSE_CLEAN": {
+  "why": "failed apply recorded as success",
+  "protocol": "ledger_restricted",
+  "workload": "hot_key",
+  "fault": "applyfail_ack",
+  "tag": [
+   "FALSE_CLEAN",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "READ_LEDGER"
+   ],
+   [
+    "PULL",
+    0
+   ],
+   [
+    "F_APPLYFAIL_ACK",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "SKIPPED_PENDING",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "naive|hot_key|none|UNSOUND_VERIFIED": {
+  "why": "naive live compare: lag/skew reported as divergence or verified wrongly",
+  "protocol": "naive",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "naive|hot_key|none|FALSE_DIVERGENT": {
+  "why": "naive live compare: lag/skew reported as divergence or verified wrongly",
+  "protocol": "naive",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "FALSE_DIVERGENT",
+   0
+  ],
+  "trace": [
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ]
+  ],
+  "verdict": {
+   "overall": "DIVERGENT",
+   "per_key": {
+    "0": "DIVERGENT",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "pause_snapshot|hot_key|none|UNSOUND_VERIFIED": {
+  "why": "pausing intake without position alignment is not snapshot alignment",
+  "protocol": "pause_snapshot",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "PAUSE_ONLY"
+   ],
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "UNFENCE"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "pause_snapshot|hot_key|none|FALSE_DIVERGENT": {
+  "why": "pausing intake without position alignment is not snapshot alignment",
+  "protocol": "pause_snapshot",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "FALSE_DIVERGENT",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "PAUSE_ONLY"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "V",
+    "UNFENCE"
+   ]
+  ],
+  "verdict": {
+   "overall": "DIVERGENT",
+   "per_key": {
+    "0": "DIVERGENT",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "bracket_1_nogen|del_reinsert|none|UNSOUND_VERIFIED": {
+  "why": "D/E: app-level token cannot detect delete+reinsert of identical content",
+  "protocol": "bracket_1_nogen",
+  "workload": "del_reinsert",
+  "fault": "none",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ],
+   [
+    "COMMIT",
+    1
+   ],
+   [
+    "V",
+    "SNAP2"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "del",
+     0
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a0",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ },
+ "bracket_snap2_early|hot_key|none|UNSOUND_VERIFIED": {
+  "why": "second snapshot must be taken after the PIT",
+  "protocol": "bracket_snap2_early",
+  "workload": "hot_key",
+  "fault": "none",
+  "tag": [
+   "UNSOUND_VERIFIED",
+   0
+  ],
+  "trace": [
+   [
+    "V",
+    "SNAP"
+   ],
+   [
+    "V",
+    "REFRESH0"
+   ],
+   [
+    "V",
+    "REFRESH1"
+   ],
+   [
+    "V",
+    "SNAP2"
+   ],
+   [
+    "COMMIT",
+    0
+   ],
+   [
+    "V",
+    "PIT0"
+   ],
+   [
+    "V",
+    "PIT1"
+   ]
+  ],
+  "verdict": {
+   "overall": "CONSISTENT",
+   "per_key": {
+    "0": "VERIFIED",
+    "1": "VERIFIED"
+   }
+  },
+  "dest_visible_at_capture": {
+   "0": "a0",
+   "1": "b0"
+  },
+  "source_projection_at_end": {
+   "0": "a1",
+   "1": "b0"
+  },
+  "workload_def": [
+   [
+    [
+     "up",
+     0,
+     "a1",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     0,
+     "a2",
+     "PUB"
+    ]
+   ],
+   [
+    [
+     "up",
+     1,
+     "b1",
+     "PUB"
+    ]
+   ]
+  ]
+ }
+}

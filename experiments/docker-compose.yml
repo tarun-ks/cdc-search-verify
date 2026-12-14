@@ -1,0 +1,27 @@
+# Pinned local stack for the CDC-projection verification study.
+# Resource budget inside the Colima VM (16 GiB): ES 4 GiB (2 GiB heap), PG 3 GiB.
+name: cdcproj
+services:
+  pg:
+    image: postgres:16.15
+    container_name: cdcproj-pg
+    environment: { POSTGRES_PASSWORD: drill, POSTGRES_DB: drill, POSTGRES_USER: drill }
+    command: >
+      postgres -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
+      -c track_commit_timestamp=on -c shared_buffers=1GB -c max_connections=200
+      -c synchronous_commit=on -c fsync=on -c max_wal_size=4GB
+    ports: ["15432:5432"]
+    mem_limit: 3g
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U drill -d drill"], interval: 3s, timeout: 3s, retries: 30 }
+  es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.3
+    container_name: cdcproj-es
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms2g -Xmx2g"
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+    ports: ["19200:9200"]
+    mem_limit: 4g
+    ulimits: { memlock: { soft: -1, hard: -1 } }
+    healthcheck: { test: ["CMD-SHELL", "curl -s localhost:9200/_cluster/health | grep -qE 'green|yellow'"], interval: 5s, timeout: 5s, retries: 40 }

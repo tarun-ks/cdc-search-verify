@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+results/
+outputs/
+experiments/configs/*
+!experiments/configs/smoke_*.json
+third_party/

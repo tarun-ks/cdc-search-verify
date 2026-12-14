@@ -1,0 +1,42 @@
+# A third-party CDC pipeline (Debezium -> Kafka -> Kafka Connect Elasticsearch sink).
+# NOTE: relative paths resolve against the FIRST -f file (experiments/). Overlay on experiments/docker-compose.yml (same project `cdcproj`, same network, so `pg` and `es` resolve by service name):
+#   docker compose -f experiments/docker-compose.yml -f experiments/dbz/docker-compose.dbz.yml --profile dbz up -d kafka connect
+# Budget inside the 16 GiB VM: Kafka 2 GiB (1 GiB heap; 1 GiB was OOM-killed during topic-loss runs), Connect 2 GiB (1 GiB heap) on top of PG 3 GiB + ES 4 GiB.
+services:
+  kafka:
+    profiles: ["dbz"]
+    image: quay.io/debezium/kafka:3.7.1.Final
+    container_name: cdcproj-kafka
+    environment:
+      NODE_ID: "1"
+      ADVERTISED_HOST_NAME: kafka
+      HEAP_OPTS: "-Xms512m -Xmx1g"
+      KAFKA_CONTROLLER_QUORUM_BOOTSTRAP_SERVERS: "kafka:9093"
+      KAFKA_NUM_PARTITIONS: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: "24"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+    mem_limit: 2g
+    ports: ["19092:9092"]
+  connect:
+    profiles: ["dbz"]
+    image: quay.io/debezium/connect:3.7.1.Final
+    container_name: cdcproj-connect
+    depends_on: [kafka, pg, es]
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: "cdcproj-connect"
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      HEAP_OPTS: "-Xms512m -Xmx1g"
+    volumes:
+      # Confluent Elasticsearch Sink 16.0.1 (Confluent Community License), checksum-verified download
+      - ../third_party/connectors/confluent-es-sink/confluentinc-kafka-connect-elasticsearch-16.0.1:/kafka/connect/es-sink:ro
+    mem_limit: 2g
+    ports: ["18083:8083"]
