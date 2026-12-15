@@ -231,6 +231,41 @@ DBZ_FAULTS = [{"type": "update", "fault": "poison", "count": 6}, {"type": "flip_
               {"type": "insert", "fault": "poison", "count": 6}]
 
 
+
+def agelagsel_cfgs(seeds, stalls=(12, 20), n_keys=200_000, ops=1200, fam="agelagsel"):
+    """Key-selective lag: only apply worker 0 stalls (about a quarter of the keys). Canaries either cover every worker
+    ("cov") or avoid the stalled worker ("unc", which violates the canary assumption on purpose). Cycles also end during
+    and just after the stall."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    variants = [("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, "cov"),
+                ("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0, "canary_workers": [1, 2, 3]}, "unc"),
+                ("bracket_canary", {"grace_s": 3.0, "canary_workers": [1, 2, 3]}, "g3_unc"),
+                ("bracket_canary", {"grace_s": 1.0}, "g1_cov"),
+                ("tolerance", {"window_s": 2.0, "retries": 2}, "w2_r2"),
+                ("tolerance", {"window_s": 5.0, "retries": 3}, "w5_r3")]
+    names = []
+    for seed in seeds:
+        ph = seed % 4
+        for S in stalls:
+            for kind in ("healthy", "faults"):
+                base = SCENARIOS["healthy_lag"] if kind == "healthy" else SCENARIOS["faults_mix"]
+                pipe = dict(base["pipeline"]); pipe["stalls"] = [[10 + ph, 10 + ph + S]]; pipe["stall_workers"] = [0]
+                if kind == "healthy":
+                    pipe.setdefault("delay_ms", [0, 60])
+                sc = f"sel{S}_{kind}"
+                t0 = 10 + ph
+                cycles = [3.0, t0 + 0.5, t0 + S / 2.0 + 1.0, t0 + S - 1.0, t0 + S + 3.0, t0 + S + 12.0]
+                for m, mp, var in variants:
+                    cfg = {"name": f"{fam}_{sc}_{m}_{var}_s{seed}", "family": fam, "scenario": sc, "method": m, "method_params": mp,
+                           "seed": seed, "n_keys": n_keys, "body_bytes": 1024, "duration_s": int(t0 + S + 22),
+                           "verify_period_s": 8.0, "verify_start_s": 4.0, "pipeline": pipe, "workload": {"ops_per_sec": ops},
+                           "faults": base["faults"], "extras": base["extras"], "refresh_interval": "1s", "stall_s": S,
+                           "cycle_at_s": cycles, "variant": var}
+                    (OUT / f"{cfg['name']}.json").write_text(json.dumps(cfg, indent=1))
+                    names.append(cfg["name"])
+    return names
+
+
 def dbz_cfgs(seeds, n_keys=100_000, duration=40, ops=600, fam="dbz"):
     """Third-party pipeline (Debezium + Kafka Connect ES sink)."""
     OUT.mkdir(parents=True, exist_ok=True)
@@ -304,6 +339,10 @@ if __name__ == "__main__":
         names = agelag_cfgs(PILOT_SEEDS[:1], fam="agelagpilot", methods=[("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, None)])
     elif fam == "agelag":
         names = agelag_cfgs([4001, 4002, 4003])
+    elif fam == "agelagselpilot":
+        names = agelagsel_cfgs(PILOT_SEEDS[:1], stalls=(12,), fam="agelagselpilot")
+    elif fam == "agelagsel":
+        names = agelagsel_cfgs([4011, 4012, 4013])
     elif fam == "regime":
         names = regime_cfgs(EXT_SEEDS)
     elif fam == "regpilot":      # development of the sweep on pilot seeds, reduced grid

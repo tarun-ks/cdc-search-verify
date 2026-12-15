@@ -585,10 +585,13 @@ class Canary(threading.Thread):
     DIVERGENT (the lag contract is then measured, not assumed). Assumption A_canary: the canary's path is not selectively
     faster than that of the keys under test (it shares the queue); violated by key-selective lag. It is evidence, not proof."""
 
-    def __init__(self, client, index=C.INDEX, n=8, period_s=0.25):
+    def __init__(self, client, index=C.INDEX, n=8, period_s=0.25, restrict_workers=None, nworkers=4):
         super().__init__(daemon=True, name="canary")
         self.client, self.index, self.n, self.period = client, index, n, period_s
-        self.ids = [CANARY_BASE + i for i in range(n)]
+        if restrict_workers is None:
+            self.ids = [CANARY_BASE + i for i in range(n)]
+        else:        # test only: route canaries to the given pipeline workers (id % nworkers), to violate or satisfy A_canary on purpose
+            self.ids = [CANARY_BASE + j for j in range(10 * n) if (CANARY_BASE + j) % nworkers in restrict_workers][:n]
         self.stop_ev = threading.Event()
         self.pending = {}                 # id -> list[(nonce, t_commit)] unobserved writes, oldest first
         self.log = []                     # (t, lag_s) samples

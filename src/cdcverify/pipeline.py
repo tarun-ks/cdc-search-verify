@@ -189,6 +189,7 @@ class Pipeline:
         self.lag_s = array.array("d")
         self.errors = []
         self.stalls = []                      # [(t_abs_start, t_abs_end)]: simulated pipeline slowdowns (apply blocked)
+        self.stall_workers = None             # None: a stall blocks every worker; else only these worker numbers (key-selective lag)
 
     # ---- lifecycle
     def start(self):
@@ -337,7 +338,7 @@ class Pipeline:
                 if batch:
                     now = time.time()
                     for a, b in self.stalls:
-                        if a <= now < b:
+                        if a <= now < b and (self.stall_workers is None or w in self.stall_workers):
                             time.sleep(b - now)
                     if self.delay_ms[1] > 0:
                         time.sleep(rng.uniform(*self.delay_ms) / 1000.0)

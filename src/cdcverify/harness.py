@@ -177,12 +177,13 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
         wl.start()
         t_wl0 = wl.t_start
         pipe.stalls = [(t_wl0 + a, t_wl0 + b) for a, b in pc.get("stalls", [])]
+        pipe.stall_workers = pc.get("stall_workers")
         # ---- verification loop
         method = cfg["method"]; mp = cfg.get("method_params", {})
         rounds, flagged_log = [], []        # flagged_log: (t, key, kind)
         canary = None
         if method in ("bracket_canary", "bracket_agelag"):
-            canary = V.Canary(client)
+            canary = V.Canary(client, restrict_workers=mp.get("canary_workers"), nworkers=pc.get("workers", 4))
             res["canary_seeded"] = canary.seed()
             canary.start()
         if method == "bracket_frontier":
@@ -243,6 +244,7 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
                 next_v = (t_wl0 + sched.pop(0)) if sched else time.time() + period
             time.sleep(0.05)
         wl.join(60)
+        applied_wl_end, t_wl_end = pipe.stats["applied_events"], time.time()      # for a rate that excludes the verification tail
         if dbz_mode:
             pipe.fault_log = [{"id": v["id"], "t": v["committed_unix"]} for v in wl.victim_log if v.get("fault") == "poison"]
         if canary is not None:
@@ -309,7 +311,8 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
                            "fault_log_count": len(pipe.fault_log), "fault_log": pipe.fault_log[:2000],
                            "lag_p50": pct(pipe.lag_s, .5), "lag_p95": pct(pipe.lag_s, .95), "lag_p99": pct(pipe.lag_s, .99),
                            "lag_max": max(pipe.lag_s) if len(pipe.lag_s) else None,
-                           "applied_per_s": pipe.stats["applied_events"] / max(1e-9, (time.time() - t_wl0))}
+                           "applied_per_s": pipe.stats["applied_events"] / max(1e-9, (time.time() - t_wl0)),
+                           "applied_per_s_workload": applied_wl_end / max(1e-9, (t_wl_end - t_wl0))}
         # lag timeline (1s buckets) for plots
         buckets = {}
         for t, l in zip(pipe.lag_t, pipe.lag_s):
