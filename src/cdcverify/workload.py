@@ -208,7 +208,8 @@ class Workload:
             if cur.fetchone() is None:
                 return None
             cur.execute("SELECT gen FROM tomb WHERE id=%s", (kid,))
-            return (cur.fetchone()[0], None, None, None)
+            g = cur.fetchone()                      # no tombstone row when the control run has no triggers
+            return (g[0] if g else 0, None, None, None)
         row = cur.fetchone()
         if row is None:
             return None

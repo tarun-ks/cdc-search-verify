@@ -335,6 +335,35 @@ if __name__ == "__main__":
             for r in (1, 2, 3):
                 names += make("tolsweep", 200_000, ["healthy_lag", "faults_mix"], CONFIRM_SEEDS[:2], ["tolerance"], 40, 1200,
                               mp_override={"window_s": w, "retries": r}, variant=f"w{w}_r{r}")
+    elif fam == "lagsp3":    # lag_spikes with the common 3 s grace 
+        names = []
+        for m, mp in (("bracket", {"grace_s": 3.0}), ("bracket_canary", {"grace_s": 3.0}), ("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0})):
+            sc = dict(SCENARIOS["lag_spikes"]); sc.pop("grace_s", None)
+            for seed in CONFIRM_SEEDS:
+                cfg = {"name": f"lagsp3_lag_spikes_{m}_s{seed}", "family": "lagsp3", "scenario": "lag_spikes", "method": m,
+                       "method_params": mp, "seed": seed, "n_keys": 500_000, "body_bytes": 1024, "duration_s": 60,
+                       "verify_period_s": 8.0, "verify_start_s": 4.0, "pipeline": sc["pipeline"],
+                       "workload": {"ops_per_sec": 1200}, "faults": [], "extras": [], "refresh_interval": "1s"}
+                (OUT / f"{cfg['name']}.json").write_text(json.dumps(cfg, indent=1)); names.append(cfg["name"])
+    elif fam in ("ctl", "scale"):    # cost control and scaling families
+        names = []
+        base = SCENARIOS["healthy_lag"]
+        def _cfg(name, m, mp, seed, n_keys, dur, ops, **extra):
+            cfg = {"name": name, "family": fam, "scenario": "healthy_lag", "method": m, "method_params": mp, "seed": seed,
+                   "n_keys": n_keys, "body_bytes": 1024, "duration_s": dur, "verify_period_s": 8.0, "verify_start_s": 4.0,
+                   "pipeline": base["pipeline"], "workload": {"ops_per_sec": ops}, "faults": [], "extras": [], "refresh_interval": "1s"}
+            cfg.update(extra); (OUT / f"{name}.json").write_text(json.dumps(cfg, indent=1)); names.append(name)
+        if fam == "ctl":
+            arms = [("none_notrig", "none", {}, {"no_triggers": True}), ("none_trig", "none", {}, {}),
+                    ("bracket", "bracket", {"grace_s": 3.0}, {}), ("agelag", "bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, {}),
+                    ("fence", "fence", {}, {}), ("naive", "naive", {}, {})]
+            for seed in (5001, 5002, 5003, 5004, 5005):
+                for arm, m, mp, ex in arms:
+                    _cfg(f"ctl_{arm}_s{seed}", m, mp, seed, 500_000, 60, 20000, **ex)
+        else:
+            for seed in (5011, 5012, 5013):
+                for n, dur in ((500_000, 60), (2_000_000, 120), (5_000_000, 240)):
+                    _cfg(f"scale_{n//1000}k_s{seed}", "bracket", {"grace_s": 3.0}, seed, n, dur, 1200)
     elif fam == "agelagpilot":
         names = agelag_cfgs(PILOT_SEEDS[:1], fam="agelagpilot", methods=[("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, None)])
     elif fam == "agelag":

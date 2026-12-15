@@ -140,6 +140,8 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
             pipe = D.DbzPipeline(cfg.get("sink_extra"), partitions=cfg.get("partitions", 1))
             pipe.reset()
         C.apply_schema(conn)
+        if cfg.get("no_triggers"):     # control run: no identity-token trigger and no tombstone trigger (no verifier can run)
+            conn.execute("DROP TRIGGER docs_gen_t ON docs; DROP TRIGGER docs_tomb_t ON docs")
         if cfg.get("fp_stored"):
             C.apply_fp_schema(conn)
         C.seed_pg(conn, cfg["n_keys"], cfg["body_bytes"], seed=cfg["seed"])
@@ -351,6 +353,8 @@ def _count(vals):
 
 
 def _verify_cycle(client, pipe, method, mp, session, rounds, flagged_log, cfg, ctx=None):
+    if method == "none":      # control: no verifier
+        return
     t = time.time()
     if method in BRACKETS:
         if method == "bracket_pac":      # measurement-only: certificate(s) from a sampled pool, then the full bracket as reference
