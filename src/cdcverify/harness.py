@@ -28,7 +28,7 @@ from .workload import Workload
 RAW = C.ROOT / "results" / "raw"
 
 
-BRACKETS = ("bracket", "bracket_lock", "bracket_canary", "bracket_pac", "bracket_bucket", "bracket_bucket_stored", "bracket_frontier", "bracket_agelag")
+BRACKETS = ("bracket", "bracket_lock", "bracket_canary", "bracket_pac", "bracket_bucket", "bracket_bucket_stored", "bracket_bucket_sweep", "bracket_frontier", "bracket_agelag")
 
 
 def pct(a, q):
@@ -112,6 +112,8 @@ def choose_victims(cfg, conn, rng):
                 kid = 9_000_000 + len(extras)
             elif spec["kind"] == "draft_key":
                 kid = dra.pop()
+            elif spec["kind"] == "corrupt_body":     # a published key whose index copy is altered at the destination, fingerprint fields untouched
+                kid = pub.pop()
             else:
                 raise ValueError(spec)
             extras.append({"id": kid, "kind": spec["kind"], "at_s": rng.uniform(0.15, 0.6) * dur})
@@ -185,7 +187,7 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
         rounds, flagged_log = [], []        # flagged_log: (t, key, kind)
         canary = None
         if method in ("bracket_canary", "bracket_agelag"):
-            canary = V.Canary(client, restrict_workers=mp.get("canary_workers"), nworkers=pc.get("workers", 4))
+            canary = V.Canary(client, period_s=mp.get("canary_period_s", 0.25), restrict_workers=mp.get("canary_workers"), nworkers=pc.get("workers", 4))
             res["canary_seeded"] = canary.seed()
             canary.start()
         if method == "bracket_frontier":
@@ -220,6 +222,9 @@ def run_one(cfg: dict, out_name: str | None = None) -> dict:
             now = time.time()
             for e in extras:                                   # direct destination writes
                 if e["id"] not in injected and now - t_wl0 >= e["at_s"]:
+                    if e["kind"] == "corrupt_body":
+                        client.update(index=C.INDEX, id=e["id"], refresh=False, doc={"body": "corrupted-at-destination"})
+                        e["injected_unix"] = time.time(); injected.add(e["id"]); continue
                     _doc = {"id": e["id"], "title": "injected", "body": "injected-directly-at-destination",
                             "status": "PUBLISHED", "version": 1}
                     if cfg.get("fp"):
@@ -367,8 +372,13 @@ def _verify_cycle(client, pipe, method, mp, session, rounds, flagged_log, cfg, c
             for eps in mp.get("seq_eps", []):  # sequential certificate for target error rates eps
                 rounds.append(V.sequential_certificate(client, eps, mp.get("delta", 0.01), mp.get("seq_batch", 500), mp.get("seq_max", 20000),
                                                        mp.get("grace_s", 3.0), seed=cfg["seed"] * 100 + 70 + len(rounds)))
-        if method in ("bracket_bucket", "bracket_bucket_stored"):
-            summ, _drill = V.bucket_cycle(session, client, stored=(method == "bracket_bucket_stored")); rounds.append(summ)
+        if method in ("bracket_bucket", "bracket_bucket_stored", "bracket_bucket_sweep"):
+            # bracket_bucket_sweep: stored-fingerprint buckets, but every `sweep_every`-th cycle is a full per-key round
+            n_cyc = session.__dict__.setdefault("_bucket_cycles", 0); session._bucket_cycles = n_cyc + 1
+            if method == "bracket_bucket_sweep" and n_cyc % mp.get("sweep_every", 4) == mp.get("sweep_every", 4) - 1:
+                r = session.run_full(); sm = r.summary(); sm["sweep"] = True; rounds.append(sm)
+            else:
+                summ, _drill = V.bucket_cycle(session, client, stored=(method != "bracket_bucket")); rounds.append(summ)
         else:
             r = session.run_full(); rounds.append(r.summary())
         before = set(session.divergent)

@@ -39,12 +39,12 @@ with open(out, "w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=keys); w.writeheader(); w.writerows(rows)
 grp = "name_arm" if fam == "ctl" else "n_keys"
 def arm(r):
-    return r["name"].split("_s5")[0].replace("ctl_", "") if fam == "ctl" else r["n_keys"]
+    return r["name"].split("_s5")[0].replace(fam + "_", "") if fam in ("ctl", "bktctl") else r["n_keys"]
 G = {}
 for r in rows:
     if r["status"] in ("ok", "ok_with_errors"):
         G.setdefault(arm(r), []).append(r)
-cols = ["ops_per_s", "lat_p50_ms", "lat_p99_ms", "applied_per_s_wl", "lag_p99_s", "round_total_s"] if fam == "ctl" else \
+cols = ["ops_per_s", "lat_p50_ms", "lat_p99_ms", "applied_per_s_wl", "lag_p99_s", "round_total_s", "round_read_s", "false_flags"] if fam in ("ctl", "bktctl") else \
        ["round_total_s", "round_read_s", "bracket_s", "verified_share", "xmin_age_median", "build_s", "false_flags", "full_rounds"]
 print(len(rows), "runs;", sum(r["status"] in ("ok", "ok_with_errors") for r in rows), "ok")
 for a, L in G.items():

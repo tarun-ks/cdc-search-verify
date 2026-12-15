@@ -11,7 +11,7 @@ RAW = Path(__file__).resolve().parents[1] / "results" / "raw"
 def family(name):
     if name == "smoke":
         return [("P0_control", "ordered", 1)]
-    seeds = {"pilot": [101], "main": [3001, 3002]}[name]
+    seeds = {"pilot": [101], "main": [3001, 3002], "prelude": [3001, 3002]}[name]
     return [(sc, sk, sd) for sd in seeds for sc in P.SCENARIOS for sk in P.SINKS]
 
 
@@ -22,7 +22,7 @@ def main():
         p = d / f"{sc}_{sk}_s{sd}.json"
         if p.exists():
             print("skip", p.name); continue
-        r = P.run(sc, sk, sd)
+        r = P.run(sc, sk, sd, prelude=(fam == "prelude"))
         C.write_json(d / (p.name if r["status"] != "failed" else p.name.replace(".json", "_FAILED.json")), r)
         e = r.get("exact", {})
         print(f"{sc:20} {sk:8} s{sd} {r['status']:6} wall={r['wall_s']:5.0f}s drained={r.get('drained')} exact={e.get('defective')} "

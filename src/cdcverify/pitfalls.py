@@ -202,7 +202,7 @@ def _verify(session_cls, client, pipe, label):
     return out
 
 
-def run(scenario, sink, seed):
+def run(scenario, sink, seed, prelude=False):
     res = {"scenario": scenario, "sink": sink, "seed": seed, "started": time.time(), "status": "running"}
     conn = client = pipe = None
     try:
@@ -227,6 +227,10 @@ def run(scenario, sink, seed):
                 C.apply_schema(conn); C.seed_pg(conn, 1000 if scenario == "P3_toast" else N, 256, seed=seed)
                 D.DbzPipeline.prepare_source(conn, 1); D.DbzPipeline.dbz_index(client, 3, "1s")
                 res["build"] = C.bulk_load(client, C.pg(False), ext_version=0)
+        if prelude:      # one throwaway change first, so the scenario's own events have topic offsets >= 1 (preload version is 0)
+            conn.execute("INSERT INTO docs (id,title,body,status,version) VALUES (99999999,'prelude','prelude','PUBLISHED',1)")
+            res["prelude_drained"] = bool(pipe.drain(60))
+            res["prelude"] = True
         ctx = {"seed": seed, "pipe": pipe}
         t_a = time.time()
         SCENARIOS[scenario](ctx)

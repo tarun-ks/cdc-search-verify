@@ -28,6 +28,7 @@ METHODS = {
     "bracket_canary": {"grace_s": 3.0},
     "bracket_bucket": {"grace_s": 3.0},
     "bracket_bucket_stored": {"grace_s": 3.0},
+    "bracket_bucket_sweep": {"grace_s": 3.0, "sweep_every": 4},
     "bracket_pac": {"grace_s": 3.0, "pool_n": 20000, "delta": 0.01, "dst_n": 8000, "seq_eps": [0.001, 0.01], "seq_batch": 500, "seq_max": 20000},
 }
 
@@ -220,7 +221,7 @@ def bkt_cfgs(seeds, sizes=(200_000, 1_000_000), duration=40, ops=1200, fam="bkt"
                        "method_params": dict(METHODS[m]), "seed": seed, "n_keys": n_keys, "body_bytes": 1024, "duration_s": duration,
                        "verify_period_s": 8.0, "verify_start_s": 4.0, "pipeline": base["pipeline"], "workload": {"ops_per_sec": ops},
                        "faults": base["faults"], "extras": base["extras"], "refresh_interval": "1s", "fp": True}
-                if m == "bracket_bucket_stored":
+                if m in ("bracket_bucket_stored", "bracket_bucket_sweep"):
                     cfg["fp_stored"] = True
                 (OUT / f"{cfg['name']}.json").write_text(json.dumps(cfg, indent=1))
                 names.append(cfg["name"])
@@ -261,6 +262,34 @@ def agelagsel_cfgs(seeds, stalls=(12, 20), n_keys=200_000, ops=1200, fam="agelag
                            "verify_period_s": 8.0, "verify_start_s": 4.0, "pipeline": pipe, "workload": {"ops_per_sec": ops},
                            "faults": base["faults"], "extras": base["extras"], "refresh_interval": "1s", "stall_s": S,
                            "cycle_at_s": cycles, "variant": var}
+                    (OUT / f"{cfg['name']}.json").write_text(json.dumps(cfg, indent=1))
+                    names.append(cfg["name"])
+    return names
+
+
+def agelaggap_cfgs(seeds, stalls=(6, 12), n_keys=200_000, ops=1200, fam="agelaggap"):
+    """Probe-gap study. Age-lag rule with canaries on every worker; only the
+    canary period changes (per-worker gap = 4 x period). One apply worker stalls."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    names = []
+    for seed in seeds:
+        ph = seed % 4
+        for S in stalls:
+            for kind in ("healthy", "faults"):
+                base = SCENARIOS["healthy_lag"] if kind == "healthy" else SCENARIOS["faults_mix"]
+                pipe = dict(base["pipeline"]); pipe["stalls"] = [[10 + ph, 10 + ph + S]]; pipe["stall_workers"] = [0]
+                if kind == "healthy":
+                    pipe.setdefault("delay_ms", [0, 60])
+                sc = f"gap{S}_{kind}"
+                t0 = 10 + ph
+                cycles = [3.0, t0 + 0.5, t0 + S / 2.0 + 1.0, t0 + S - 1.0, t0 + S + 3.0, t0 + S + 12.0]
+                for per in (0.25, 1.0, 2.0):
+                    cfg = {"name": f"{fam}_{sc}_p{per}_s{seed}", "family": fam, "scenario": sc, "method": "bracket_agelag",
+                           "method_params": {"grace_s": 3.0, "slack_s": 2.0, "canary_period_s": per},
+                           "seed": seed, "n_keys": n_keys, "body_bytes": 1024, "duration_s": int(t0 + S + 22),
+                           "verify_period_s": 8.0, "verify_start_s": 4.0, "pipeline": pipe, "workload": {"ops_per_sec": ops},
+                           "faults": base["faults"], "extras": base["extras"], "refresh_interval": "1s", "stall_s": S,
+                           "cycle_at_s": cycles, "variant": f"p{per}"}
                     (OUT / f"{cfg['name']}.json").write_text(json.dumps(cfg, indent=1))
                     names.append(cfg["name"])
     return names
@@ -364,6 +393,31 @@ if __name__ == "__main__":
             for seed in (5011, 5012, 5013):
                 for n, dur in ((500_000, 60), (2_000_000, 120), (5_000_000, 240)):
                     _cfg(f"scale_{n//1000}k_s{seed}", "bracket", {"grace_s": 3.0}, seed, n, dur, 1200)
+    elif fam in ("bktctl", "bktscale", "bktcov"):    # stored-fingerprint bucket check: cost, scaling, coverage
+        names = []
+        def _bcfg(name, scen, m, mp, seed, n_keys, dur, ops, extras=None, faults=None, pipeline=None, **extra):
+            cfg = {"name": name, "family": fam, "scenario": scen, "method": m, "method_params": mp, "seed": seed,
+                   "n_keys": n_keys, "body_bytes": 1024, "duration_s": dur, "verify_period_s": 8.0, "verify_start_s": 4.0,
+                   "pipeline": pipeline or SCENARIOS["healthy_lag"]["pipeline"], "workload": {"ops_per_sec": ops},
+                   "faults": faults or [], "extras": extras or [], "refresh_interval": "1s", "fp": True, "fp_stored": True}
+            cfg.update(extra); (OUT / f"{name}.json").write_text(json.dumps(cfg, indent=1)); names.append(name)
+        if fam == "bktctl":
+            for seed in (5001, 5002, 5003, 5004, 5005):
+                for arm, m, mp in (("none_fp", "none", {}), ("bracket_fp", "bracket", {"grace_s": 3.0}),
+                                   ("bucket", "bracket_bucket_stored", {"grace_s": 3.0})):
+                    _bcfg(f"bktctl_{arm}_s{seed}", "healthy_lag", m, mp, seed, 500_000, 60, 20000)
+        elif fam == "bktscale":
+            for seed in (5011, 5012, 5013):
+                for n, dur in ((500_000, 60), (2_000_000, 120), (5_000_000, 240)):
+                    _bcfg(f"bktscale_{n//1000}k_s{seed}", "healthy_lag", "bracket_bucket_stored", {"grace_s": 3.0}, seed, n, dur, 1200)
+        else:
+            fm = SCENARIOS["faults_mix"]
+            ex = fm["extras"] + [{"kind": "corrupt_body", "count": 20}]
+            for seed in (5031, 5032, 5033):
+                for arm, m in (("bracket", "bracket"), ("bucket", "bracket_bucket_stored"), ("sweep", "bracket_bucket_sweep")):
+                    mp = dict(METHODS[m])
+                    _bcfg(f"bktcov_{arm}_s{seed}", "faults_mix_corrupt", m, mp, seed, 200_000, 90, 1200, extras=ex, faults=fm["faults"],
+                          pipeline=fm["pipeline"])
     elif fam == "agelagpilot":
         names = agelag_cfgs(PILOT_SEEDS[:1], fam="agelagpilot", methods=[("bracket_agelag", {"grace_s": 3.0, "slack_s": 2.0}, None)])
     elif fam == "agelag":
@@ -372,6 +426,10 @@ if __name__ == "__main__":
         names = agelagsel_cfgs(PILOT_SEEDS[:1], stalls=(12,), fam="agelagselpilot")
     elif fam == "agelagsel":
         names = agelagsel_cfgs([4011, 4012, 4013])
+    elif fam == "agelaggap":
+        names = agelaggap_cfgs([4021, 4022, 4023])
+    elif fam == "agelaggappilot":
+        names = agelaggap_cfgs(PILOT_SEEDS[:1], stalls=(6,), fam="agelaggappilot")
     elif fam == "regime":
         names = regime_cfgs(EXT_SEEDS)
     elif fam == "regpilot":      # development of the sweep on pilot seeds, reduced grid
