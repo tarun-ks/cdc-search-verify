@@ -22,17 +22,30 @@ def run(cfg: dict, out: Path | None = None) -> dict:
     try:
         S.apply(conn)
         S.seed(conn, cfg["n_items"], cfg["n_cats"], cfg.get("hub_share", 0.15), cfg["seed"])
+        ladder = []
+        if cfg.get("canaries"):
+            S.seed_canaries(conn)
+            tg = tuple(cfg.get("ladder_targets", (1, 100, 1000, 4000)))
+            ladder = ([(S.ONE_CAT, 1)] if cfg.get("one_item_rung") else []) + S.ladder_cats(conn, tg[1:] if cfg.get("one_item_rung") else tg)
+            res["ladder"] = ladder
         S.recreate_index(client)
         pipe = JoinPipeline(mode=cfg["mode"], workers=cfg.get("workers", 4), cap=cfg.get("cap", 1000),
-                            jitter_ms=cfg.get("jitter_ms", 300), apply_rate=cfg.get("apply_rate", 0.0), seed=cfg["seed"])
+                            jitter_ms=cfg.get("jitter_ms", 300), apply_rate=cfg.get("apply_rate", 0.0), seed=cfg["seed"],
+                            lanes=cfg.get("lanes", False), fan_min=cfg.get("fan_min", 200))
         pipe.start(conn)
         res["initial_docs"] = pipe.initial_docs
         time.sleep(1.0)
         wl = JoinWorkload(cfg["n_items"], cfg["n_cats"], writers=cfg.get("writers", 6), ops_per_sec=cfg.get("ops_per_sec", 500.0),
                           duration_s=cfg["duration_s"], seed=cfg["seed"], hub_period_s=cfg.get("hub_period_s", 5.0),
                           cat_rate=cfg.get("cat_rate", 1.0), launch_rate=cfg.get("launch_rate", 2.0),
-                          flip_rate=cfg.get("flip_rate", 0.2))
+                          flip_rate=cfg.get("flip_rate", 0.2), ladder=[c for c, _n in ladder],
+                          ladder_period_s=cfg.get("ladder_period_s", 2.0))
         wl.start()
+        can_i = can_c = None
+        if cfg.get("canaries"):
+            from .canary import ItemCanary, CatCanary
+            can_i, can_c = ItemCanary(0.25), CatCanary(1.0)
+            can_i.start(); can_c.start()
         vconn = C.pg()
         vclient = C.es()
         res["cycles"] = []
@@ -57,6 +70,11 @@ def run(cfg: dict, out: Path | None = None) -> dict:
                 while time.time() < t_next:
                     time.sleep(0.02)
                 rounds.append(V.bracket_round(vconn, vclient))
+                if k == 0 and can_i is not None:
+                    cand = V.age_candidates(rounds[0])
+                    t_q = time.time()
+                    ages_a = V.commit_ages(vconn, cand)
+                    t_q = (t_q + time.time()) / 2
                 if k == 0 and cfg.get("frontier"):
                     # white-box tier runs in parallel on its own connections, reusing round A's S1 snapshot
                     def _fr(s1=rounds[0]["s1"], box=fr_box):
@@ -78,6 +96,18 @@ def run(cfg: dict, out: Path | None = None) -> dict:
                 if "err" in fr_box:
                     ev["frontier"]["error"] = fr_box["err"]
                 ev["frontier"]["t_since_A_s"] = round(time.time() - rounds[0]["t_a"], 1)
+            if can_i is not None:
+                ev2 = V.evaluate_cycle(rounds, vics, want_sets=True)
+                mature2, vmap2 = ev2.pop("_mature_set"), ev2.pop("_vmap")
+                sig = cfg.get("age_slack_s", 2.0)
+                lag_item = can_i.max_lag
+                lag_cat = lambda t0, t1: max(can_i.max_lag(t0, t1), can_c.max_lag(t0, t1))
+                fs = {"age_item": V.age_flags(rounds[0], ages_a, t_q, lag_item, sig),
+                      "age_cat": V.age_flags(rounds[0], ages_a, t_q, lag_cat, sig)}
+                ev.update(V.score_sets(fs, rounds, vics, mature2, vmap2, V.classify_round(rounds[0])))
+                ev["_age_candidates"] = len(ages_a)
+                ev["_lag_item_max"] = round(max([l for t, l in can_i.log if rounds[0]["t_a"] - 10 <= t <= rounds[0]["t_pit"]] or [0]), 2)
+                ev["_lag_cat_max"] = round(max([l for t, l in can_c.log if rounds[0]["t_a"] - 10 <= t <= rounds[0]["t_pit"]] or [0]), 2)
             ev["_at"] = at
             ev["_victims_so_far"] = len(pipe.victims)
             ev["_queue"] = sum(q.qsize() for q in pipe._queues)
@@ -85,6 +115,11 @@ def run(cfg: dict, out: Path | None = None) -> dict:
         while time.time() < wl.t_start + cfg["duration_s"] + 0.5:
             time.sleep(0.05)
         wl.join(30)
+        if can_i is not None:
+            can_i.stop(); can_c.stop()
+            res["canary_errors"] = (can_i.errors + can_c.errors)[:5]
+            res["ladder_log"] = list(wl.ladder_log)
+            res["hub_log"] = list(wl.hub_log)
         res["workload"] = dict(wl.counts); res["workload_errors"] = wl.errors
         res["drained"] = pipe.drain(timeout=180.0, settle=1.5)
         fe = V.exact_final(vconn, vclient, ids=True)

@@ -74,6 +74,7 @@ def bracket_round(conn, client):
     t1 = time.time()
     client.indices.refresh(index=S.INDEX)
     pit = client.open_point_in_time(index=S.INDEX, keep_alive="3m")["id"]
+    t_pit = time.time()
     try:
         s2 = read_source(conn)
         dest = scan_pit(client, pit)
@@ -82,7 +83,7 @@ def bracket_round(conn, client):
             client.close_point_in_time(id=pit)
         except Exception:
             pass
-    return {"t_a": t0, "t_s1": t1, "t_end": time.time(), "s1": s1, "s2": s2, "dest": dest}
+    return {"t_a": t0, "t_s1": t1, "t_pit": t_pit, "t_end": time.time(), "s1": s1, "s2": s2, "dest": dest}
 
 
 def classify_round(rd):
@@ -211,11 +212,11 @@ def exact_final(conn, client, ids=False):
             "stale_stamp": sum(1 for i in bad if i in d), "missing": sum(1 for i in bad if i not in d), "extra": len(extra)}
 
 
-DRAIN_TOL = 0.05      # fixed before any run
+DRAIN_TOL = 0.05      # fixed before the runs
 
 
 def evaluate_drain(rounds, victims, want_sets=False):
-    """Six rounds A..F. Adds to evaluate_cycle(A,B,C): tol_r6, rs_r6 and the drain-curve verdict."""
+    """Six rounds A..F. Adds to evaluate_cycle(A,B,C): tol_r6, rs_r6 and the drain-curve verdict (see the drain-curve rule)."""
     assert len(rounds) == 6
     base = evaluate_cycle(rounds[:3], victims, want_sets=True)
     mature, vmap = base.pop("_mature_set"), base.pop("_vmap")
@@ -279,7 +280,7 @@ def evaluate_drain(rounds, victims, want_sets=False):
 
 
 def evaluate_adaptive(rounds, victims, min_rounds=6):
-    """R rounds (R >= 6). The drain rule is applied to every prefix of k >= min_rounds rounds; the first prefix that is
+    """E9b: R rounds (R >= 6). The drain rule of E9 is applied to every prefix of k >= min_rounds rounds; the first prefix that is
     VERIFIED or flat (|n_k - n_{k-2}| <= 5% n_{k-2}) decides. Also reports fixed-horizon baselines at 6 and R rounds."""
     R = len(rounds)
     cls = [classify_round(r) for r in rounds]
@@ -331,7 +332,7 @@ def evaluate_adaptive(rounds, victims, min_rounds=6):
     d = score(flags)
     d.update({"verdict": verdict, "stop_round": stop, "latency_s": round(rounds[stop - 1]["t_end"] - rounds[0]["t_a"], 1)})
     res["drain_adaptive"] = d
-    # six-round rule on the same reads (for pairing)
+    # E9 six-round rule on the same reads (for pairing)
     Q6, M6 = stable_sets(6)
     n6 = [len(m) for m in M6]
     if n6[5] == 0:
@@ -394,3 +395,59 @@ def score_frontier(fr, victims, mature):
     return {"verdict": "DIVERGENT" if F else "VERIFIED", "flagged": len(F), "real": len(real), "false": len(F) - len(real),
             "recall": (len(mature & F) / len(mature)) if mature else None, "mature": len(mature), "latency_s": round(fr["wait_s"], 1),
             "false_ids": sorted(F - real)[:10]}
+
+
+# ------------------------------------------------------------------------------------------------ E13: age-lag rule for joins
+def commit_ages(conn, ids):
+    """id -> (age of the key's last read-set commit in seconds, by PostgreSQL's clock; measured when the query runs, t_query).
+    Read set = the item row and its category row; the age is that of the MORE RECENT of the two commits."""
+    out = {}
+    ids = sorted(ids)
+    for k in range(0, len(ids), 20000):
+        rows = conn.execute(
+            "SELECT i.id, EXTRACT(EPOCH FROM clock_timestamp() - pg_xact_commit_timestamp(i.xmin)), "
+            "EXTRACT(EPOCH FROM clock_timestamp() - pg_xact_commit_timestamp(c.xmin)) "
+            "FROM jitem i LEFT JOIN jcat c ON c.cat_id = i.cat_id WHERE i.id = ANY(%s)", (ids[k:k + 20000],)).fetchall()
+        for i, ai, ac in rows:
+            a = [float(x) for x in (ai, ac) if x is not None]
+            if a:
+                out[i] = min(a)
+    return out
+
+
+def age_candidates(round_a):
+    """Token-stable mismatching keys of a round that have a source key (orphans have no commit age)."""
+    return [i for i, v in classify_round(round_a).items() if v[0] == "M" and v[1] is not None]
+
+
+def age_flags(round_a, ages, t_query, lag_fn, slack_s=2.0):
+    """Keys reported DIVERGENT in the first round that sees them: token-stable mismatch, and the last read-set commit is older
+    than the lag shown since that commit plus the slack. lag_fn(t0, t1) = largest canary lag in [t0, t1]."""
+    t_pit = round_a["t_pit"]
+    out = set()
+    for i, a in ages.items():
+        w = t_query - a
+        age = t_pit - w
+        if age <= slack_s:
+            continue
+        if age > lag_fn(w, t_pit) + slack_s:
+            out.add(i)
+    return out
+
+
+def score_sets(flag_sets, rounds, victims, mature, vmap, round_a_cls):
+    """Score extra flag sets on the cycle's round A with the same rules as evaluate_cycle."""
+    def is_real(i, tok):
+        if tok is None:
+            return False
+        for v in vmap.get(i, ()):
+            if v["item_gen"] == tok[0] and (v["cat_gen"] is None or v["cat_gen"] == tok[2]):
+                return True
+        return False
+    res = {}
+    for name, F in flag_sets.items():
+        real = {i for i in F if is_real(i, round_a_cls[i][1] if i in round_a_cls else None)}
+        res[name] = {"flagged": len(F), "real": len(real), "false": len(F) - len(real),
+                     "recall": (len(mature & F) / len(mature)) if mature else None, "mature": len(mature),
+                     "false_ids": sorted(F - real)[:10]}
+    return res

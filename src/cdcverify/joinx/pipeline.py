@@ -30,7 +30,7 @@ from ..pipeline import Parser
 
 
 class JoinPipeline:
-    def __init__(self, mode="healthy", workers=4, batch=500, cap=1000, jitter_ms=300, apply_rate=0.0, seed=1):
+    def __init__(self, mode="healthy", workers=4, batch=500, cap=1000, jitter_ms=300, apply_rate=0.0, seed=1, lanes=False, fan_min=200):
         assert mode in ("healthy", "fanout_cap", "skew_keep", "skew_drop")
         self.mode, self.nworkers, self.batch, self.cap = mode, workers, batch, cap
         self.jitter_s = jitter_ms / 1000.0
@@ -42,6 +42,8 @@ class JoinPipeline:
         self._heap, self._hseq = [], 0
         self._hlock = threading.Lock()
         self._queues = [queue.Queue() for _ in range(workers)]
+        self._lowq = [queue.Queue() for _ in range(workers)]   # E13: low-priority lane for fan-out documents
+        self.lanes, self.fan_min = lanes, fan_min
         self._seq = 1
         self.threads, self.errors = [], []
         self.victims = []                 # dicts: t, id, item_gen, cat_gen, why
@@ -52,7 +54,7 @@ class JoinPipeline:
         self._ilock = threading.Lock()
         self.last_applied_t = 0.0
         self.applied_log = []             # (time, max seq applied by a bulk call), for fan-out duration estimates
-        # frontier export (white-box progress signal) and fault injection
+        # E10: frontier export (white-box progress signal) and fault injection
         self.pause_until = 0.0            # monotonic time until which workers stall (stall-and-resume injection)
         self._cur_lsn = None              # lsn of the unit the joiner is processing
         self._unit_log = []               # (lsn, seq_hi) of processed units whose ops may still be un-acked
@@ -183,7 +185,9 @@ class JoinPipeline:
 
     def _process(self, kind, lsn, rows):
         affected = set()
+        direct = set()
         fan_ids = []
+        fan_cid = None
         victims_pending = []
         for op, tup in rows:
             if "cat_id" in tup and "name" in tup:                 # category row
@@ -201,6 +205,8 @@ class JoinPipeline:
                     victims_pending.extend((m, None) for m in members[self.cap:]); members = members[:self.cap]
                     self.stats["capped"] += 1
                 fan_ids.append(fan_total)
+                if fan_cid is None or fan_total > max(fan_ids[:-1] or [0]):
+                    fan_cid = cid
                 affected.update(members)
             else:                                                  # item row
                 i = int(tup["id"])
@@ -216,7 +222,7 @@ class JoinPipeline:
                     self.by_cat.get(old["cat_id"], set()).discard(i)
                 self.items[i] = {"title": tup["title"], "cat_id": cid, "status": tup["status"], "gen": int(tup["gen"]), "lsn": lsn}
                 self.by_cat.setdefault(cid, set()).add(i)
-                affected.add(i)
+                affected.add(i); direct.add(i)
         # logged victims: items whose CORRECT document differs from what the pipeline last emitted for them. Correctness is
         # judged against the pipeline's own (possibly stale/partial) state for capped fan-out, against the DB for dropped items.
         for i, row_gen in victims_pending:
@@ -238,27 +244,35 @@ class JoinPipeline:
             ops.append((i, d, self._seq)); self._seq += 1
         for (i, d, s) in ops:
             self._disp[i % self.nworkers] = s
-            self._queues[i % self.nworkers].put((i, d, s))
+            lane = self._lowq if (self.lanes and i not in direct) else self._queues
+            lane[i % self.nworkers].put((i, d, s))
         self.stats["emitted"] += len(ops)
         big = max(fan_ids) if fan_ids else 0
-        if big >= 200:
-            self.fanouts.append({"t_start": t0, "n": big, "last_seq": ops[-1][2] if ops else None})
+        if big >= self.fan_min:
+            self.fanouts.append({"t_start": t0, "n": big, "cat": fan_cid, "last_seq": ops[-1][2] if ops else None})
         return ops[-1][2] if ops else None
 
     # ----------------------------------------------------------------------------------- workers
     def _worker(self, w):
         q = self._queues[w]
+        lowq = self._lowq[w]
         per_worker_rate = (self.apply_rate / self.nworkers) if self.apply_rate else 0.0
         while not self._stop.is_set():
             try:
-                first = q.get(timeout=0.05)
+                first = q.get(timeout=0.05) if not self.lanes else q.get_nowait()
+                src = q
             except queue.Empty:
-                continue
+                if not self.lanes:
+                    continue
+                try:
+                    first = lowq.get_nowait(); src = lowq
+                except queue.Empty:
+                    time.sleep(0.004); continue
             items = [first]
             t_end = time.monotonic() + 0.015
             while len(items) < self.batch and time.monotonic() < t_end:
                 try:
-                    items.append(q.get_nowait())
+                    items.append(src.get_nowait())
                 except queue.Empty:
                     time.sleep(0.002)
             while time.monotonic() < self.pause_until and not self._stop.is_set():
@@ -327,7 +341,7 @@ class JoinPipeline:
     def idle(self):
         with self._hlock:
             h = len(self._heap)
-        qs = sum(q.qsize() for q in self._queues)
+        qs = sum(q.qsize() for q in self._queues) + sum(q.qsize() for q in self._lowq)
         with self._ilock:
             inf = self._inflight
         return self._reader_idle.is_set() and h == 0 and qs == 0 and inf == 0
@@ -352,5 +366,5 @@ class JoinPipeline:
         log = sorted(self.applied_log)
         for f in self.fanouts:
             t_done = next((t for t, sq in log if f["last_seq"] is not None and sq >= f["last_seq"] and t >= f["t_start"]), None)
-            out.append({"t_start": f["t_start"], "n": f["n"], "seconds": None if t_done is None else round(t_done - f["t_start"], 3)})
+            out.append({"t_start": f["t_start"], "n": f["n"], "cat": f.get("cat"), "seconds": None if t_done is None else round(t_done - f["t_start"], 3)})
         return out

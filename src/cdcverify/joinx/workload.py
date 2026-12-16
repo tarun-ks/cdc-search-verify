@@ -15,15 +15,17 @@ from .. import common as C
 
 class JoinWorkload:
     def __init__(self, n_items, n_cats, writers=6, ops_per_sec=500.0, duration_s=40.0, seed=7, hub_period_s=5.0,
-                 cat_rate=1.0, launch_rate=2.0, flip_rate=0.2, launch_k=(2, 8), start_delay_s=0.5):
+                 cat_rate=1.0, launch_rate=2.0, flip_rate=0.2, launch_k=(2, 8), start_delay_s=0.5, ladder=(), ladder_period_s=2.0):
         self.n_items, self.n_cats, self.W = n_items, n_cats, writers
         self.ops_per_sec, self.duration_s, self.seed = ops_per_sec, duration_s, seed
         self.hub_period_s, self.cat_rate, self.launch_rate, self.flip_rate = hub_period_s, cat_rate, launch_rate, flip_rate
         self.launch_k = launch_k
+        self.ladder, self.ladder_period_s = list(ladder), ladder_period_s   # E13: category ids renamed in turn
+        self.ladder_log = []        # (t_commit, cat_id)
         self.stop = threading.Event()
         self.threads = []
         self.errors = []
-        self.counts = {k: 0 for k in ("update", "move", "flip", "insert", "cat", "hub", "launch", "catflip", "err")}
+        self.counts = {k: 0 for k in ("update", "move", "flip", "insert", "cat", "hub", "launch", "catflip", "ladder", "err")}
         self.hub_log = []           # (t_commit, n_items_in_hub_at_that_time_unknown) times of hub updates
         self.t_start = None
         self.start_delay_s = start_delay_s
@@ -87,6 +89,7 @@ class JoinWorkload:
         conn = C.pg(autocommit=False)
         t_hub = self.t_start + self.hub_period_s * 0.5
         t_cat = self.t_start; t_launch = self.t_start; t_flip = self.t_start + 3
+        t_lad = self.t_start + 1.0; lad_i = 0
         ver = 0
         while not self.stop.is_set() and time.time() < self._end():
             now = time.time()
@@ -95,6 +98,10 @@ class JoinWorkload:
                     ver += 1
                     conn.execute("UPDATE jcat SET name = %s, tier = (tier + 1) %% 5 WHERE cat_id = %s", (f"hub-v{ver}", S.HUB))
                     conn.commit(); self._bump("hub"); self.hub_log.append(time.time()); t_hub += self.hub_period_s
+                elif self.ladder and now >= t_lad:
+                    c = self.ladder[lad_i % len(self.ladder)]; lad_i += 1; ver += 1
+                    conn.execute("UPDATE jcat SET name = %s WHERE cat_id = %s", (f"cat-{c}-v{ver}", c))
+                    conn.commit(); self._bump("ladder"); self.ladder_log.append((time.time(), c)); t_lad += self.ladder_period_s
                 elif now >= t_cat and self.cat_rate > 0:
                     c = rng.randint(2, self.n_cats); ver += 1
                     conn.execute("UPDATE jcat SET name = %s WHERE cat_id = %s", (f"cat-{c}-v{ver}", c))

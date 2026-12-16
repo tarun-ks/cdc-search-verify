@@ -56,6 +56,34 @@ def seed(conn, n_items: int, n_cats: int, hub_share: float, seed: int):
     conn.execute("ANALYZE jitem; ANALYZE jcat")
 
 
+ITEM_CAN_CAT, CAT_CAN_CAT = 100001, 100002
+ITEM_CAN_BASE, CAT_CAN_BASE = 9_000_000, 9_100_000
+N_ITEM_CAN, N_CAT_CAN = 8, 100
+ONE_CAT, ONE_ITEM = 100003, 9_200_000      # a private category with exactly one item (smallest rung of the fan-out ladder)
+
+
+def seed_canaries(conn):
+    """Private rows for the lag canaries (E13): 8 items in one private category, and a private category with 100 items."""
+    conn.execute("INSERT INTO jcat (cat_id, name, tier, active) VALUES (%s, 'can-item-v0', 0, true), (%s, 'can-cat-v0', 0, true)",
+                 (ITEM_CAN_CAT, CAT_CAN_CAT))
+    conn.execute("INSERT INTO jitem (id, title, cat_id, status) SELECT %s + g, 'can-item-' || g || '-0', %s, 'PUBLISHED' "
+                 "FROM generate_series(0, %s) g", (ITEM_CAN_BASE, ITEM_CAN_CAT, N_ITEM_CAN - 1))
+    conn.execute("INSERT INTO jitem (id, title, cat_id, status) SELECT %s + g, 'can-cat-member-' || g, %s, 'PUBLISHED' "
+                 "FROM generate_series(0, %s) g", (CAT_CAN_BASE, CAT_CAN_CAT, N_CAT_CAN - 1))
+    conn.execute("INSERT INTO jcat (cat_id, name, tier, active) VALUES (%s, 'one-v0', 0, true)", (ONE_CAT,))
+    conn.execute("INSERT INTO jitem (id, title, cat_id, status) VALUES (%s, 'one-item', %s, 'PUBLISHED')", (ONE_ITEM, ONE_CAT))
+
+
+def ladder_cats(conn, targets=(1, 100, 1000, 4000)):
+    """Pick, for each target size, the ordinary category (id 2..) whose item count is closest. Returns [(cat_id, items)]."""
+    rows = conn.execute("SELECT cat_id, count(*) FROM jitem WHERE cat_id BETWEEN 2 AND 99999 GROUP BY cat_id").fetchall()
+    out, used = [], set()
+    for tg in targets:
+        best = min((r for r in rows if r[0] not in used), key=lambda r: abs(r[1] - tg))
+        used.add(best[0]); out.append((int(best[0]), int(best[1])))
+    return out
+
+
 def index_body(shards=3):
     return {"settings": {"number_of_shards": shards, "number_of_replicas": 0, "refresh_interval": "1s"},
             "mappings": {"dynamic": "strict", "properties": {
